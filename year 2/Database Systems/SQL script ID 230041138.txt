@@ -1,0 +1,94 @@
+-- this will be customers table
+CREATE TABLE customers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    surname VARCHAR(50) NOT NULL,
+    address TEXT NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    UNIQUE(name) -- Ensure unique names for login purposes
+);
+
+-- this will be staff table
+CREATE TABLE staff (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    UNIQUE(name) -- Ensure unique names for login purposes
+);
+
+-- this will be the products table
+CREATE TABLE products (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT,
+    price DECIMAL(10, 2) NOT NULL,
+    stock INT DEFAULT 0 CHECK (stock >= 0) -- Prevent negative stock
+);
+
+-- this will be create baskets table
+CREATE TABLE baskets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+-- this will be the purchases table
+CREATE TABLE purchases (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    purchase_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+-- this will be the stored procedure for stock management
+DELIMITER $$
+CREATE PROCEDURE increase_stock(
+    IN productID INT,
+    IN quantityToAdd INT
+)
+BEGIN
+    IF quantityToAdd > 0 THEN
+        UPDATE products SET stock = stock + quantityToAdd WHERE id = productID;
+    ELSE
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Quantity to add must be greater than 0';
+    END IF;
+END $$
+DELIMITER ;
+
+-- this will make the trigger for stock update on purchase
+DELIMITER $$
+CREATE TRIGGER update_stock_after_purchase
+AFTER INSERT ON purchases
+FOR EACH ROW
+BEGIN
+    UPDATE products
+    SET stock = stock - NEW.quantity
+    WHERE id = NEW.product_id;
+END $$
+DELIMITER ;
+
+-- this will be a view for staff to see low stock products
+CREATE VIEW low_stock_products AS
+SELECT id, name, stock
+FROM products
+WHERE stock < 5;
+
+-- this will be an sample data for testing
+INSERT INTO staff (name, password_hash) VALUES ('admin', SHA2('adminpass', 256));
+INSERT INTO products (name, description, price, stock) VALUES
+('Game A', 'Adventure game', 59.99, 10),
+('Game B', 'Racing game', 39.99, 2),
+('Game C', 'Puzzle game', 19.99, 0),
+('Game D', 'Shooter game', 49.99, 5);
+
+-- this is for making indexes for faster queries
+CREATE INDEX idx_customer_id ON baskets(customer_id);
+CREATE INDEX idx_product_id ON baskets(product_id);
+CREATE INDEX idx_purchase_customer ON purchases(customer_id);
+CREATE INDEX idx_purchase_product ON purchases(product_id);
